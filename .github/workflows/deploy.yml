@@ -1,0 +1,717 @@
+# Миний газрын зураг: Монголын офлайн газрын зургийн вэб апп.
+# Энэ нэг файл аппын код, Монголын зургийг бэлтгээд GitHub Pages дээр байрлуулна.
+# Зургийг шинэчлэх: Actions -> Mongol map -> Run workflow
+name: Mongol map
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+env:
+  MAXZOOM: "14"
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: App files 1
+        run: |
+          mkdir -p site
+          cat > site/index.html <<'EOF_FILE'
+          <!DOCTYPE html>
+          <html lang="mn">
+          <head>
+          <meta charset="utf-8">
+          <title>Миний газрын зураг</title>
+          <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+          <meta name="apple-mobile-web-app-capable" content="yes">
+          <meta name="mobile-web-app-capable" content="yes">
+          <meta name="apple-mobile-web-app-title" content="Миний зураг">
+          <meta name="theme-color" content="#1f4d3f">
+          <link rel="manifest" href="manifest.webmanifest">
+          <link rel="apple-touch-icon" href="icon.png">
+          <link rel="stylesheet" href="lib/maplibre-gl.css">
+          <link rel="stylesheet" href="app.css">
+          </head>
+          <body>
+          <div id="map"></div>
+          <div id="cross" hidden aria-hidden="true"></div>
+          <button id="chip" type="button">Ачаалж байна…</button>
+          <div id="stats" hidden></div>
+          <nav id="bar">
+            <button id="bLoc" type="button"><i>◎</i>Байршил</button>
+            <button id="bAdd" type="button"><i>＋</i>Цэг</button>
+            <button id="bTrk" type="button"><i>●</i><span>Трек</span></button>
+            <button id="bList" type="button"><i>☰</i>Жагсаалт</button>
+          </nav>
+          <div id="place" hidden>
+            <p>Зургийг хөдөлгөж голын тэмдгийг цэг дээрээ тааруулна уу</p>
+            <div class="row"><button id="pCancel" type="button">Болих</button><button id="pGps" type="button">Миний байршил</button><button id="pOk" class="pri" type="button">Энд</button></div>
+          </div>
+          <section id="sheet" hidden role="dialog" aria-modal="true"><header><h2 id="sTitle"></h2><button id="sClose" type="button" aria-label="Хаах">✕</button></header><div id="sBody"></div></section>
+          <div id="toast" role="status" hidden></div>
+          <script src="lib/maplibre-gl.js"></script>
+          <script src="lib/pmtiles.js"></script>
+          <script src="lib/basemaps.js"></script>
+          <script src="app.js"></script>
+          </body>
+          </html>
+          EOF_FILE
+          cat > site/app.css <<'EOF_FILE'
+          :root{--g:#1f4d3f;--ink:#1c2422;--mut:#5d6965;--line:#dde3e0;--bg:#fff;--red:#b3261e}
+          *{box-sizing:border-box}[hidden]{display:none!important}
+          html,body{margin:0;height:100%;overflow:hidden;font:16px/1.4 -apple-system,system-ui,sans-serif;color:var(--ink)}
+          button,input,select,textarea{font:inherit;color:inherit}
+          button{border:1px solid var(--line);background:#fff;border-radius:10px;min-height:44px;padding:8px 14px;cursor:pointer}
+          button.pri{background:var(--g);border-color:var(--g);color:#fff;font-weight:600}button.del{color:var(--red)}
+          button:disabled{opacity:.5}
+          #map{position:fixed;inset:0;bottom:calc(64px + env(safe-area-inset-bottom))}
+          #bar{position:fixed;left:0;right:0;bottom:0;height:calc(64px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);display:grid;grid-template-columns:repeat(4,1fr);background:#fff;border-top:1px solid var(--line);z-index:5}
+          #bar button{border:0;border-radius:0;padding:4px;font-size:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;background:none}
+          #bar i{font-style:normal;font-size:22px;line-height:26px}
+          #bar .on{color:var(--g);font-weight:700}#bar .rec{color:var(--red);font-weight:700}
+          #chip{position:fixed;top:calc(10px + env(safe-area-inset-top));left:10px;z-index:4;min-height:44px;font-size:14px;box-shadow:0 1px 5px #0003;border:0;max-width:calc(100% - 70px)}
+          #stats{max-width:calc(100% - 78px);position:fixed;left:10px;top:calc(62px + env(safe-area-inset-top));z-index:4;background:var(--g);color:#fff;border-radius:10px;padding:6px 12px;font-size:14px;font-variant-numeric:tabular-nums}
+          .maplibregl-ctrl-top-right{top:env(safe-area-inset-top)}
+          #cross{position:fixed;left:50%;top:calc((100% - 64px - env(safe-area-inset-bottom))/2);width:36px;height:36px;margin:-18px;z-index:4;pointer-events:none;background:linear-gradient(var(--red),var(--red)) center/2px 100% no-repeat,linear-gradient(var(--red),var(--red)) center/100% 2px no-repeat}
+          #place{position:fixed;left:0;right:0;bottom:0;z-index:6;background:#fff;padding:12px 14px calc(12px + env(safe-area-inset-bottom));box-shadow:0 -2px 10px #0002}
+          #place p{margin:0 0 10px;font-size:14px;color:var(--mut)}
+          .row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1 1 auto}
+          #sheet{position:fixed;left:0;right:0;bottom:0;max-height:86%;z-index:10;background:#fff;border-radius:16px 16px 0 0;box-shadow:0 -4px 24px #0004;display:flex;flex-direction:column}
+          #sheet header{display:flex;align-items:center;justify-content:space-between;padding:10px 10px 4px 16px}
+          #sheet h2{margin:0;font-size:19px}#sClose{border:0;font-size:18px}
+          #sBody{overflow:auto;padding:6px 16px calc(20px + env(safe-area-inset-bottom));-webkit-overflow-scrolling:touch}
+          #sBody h3{font-size:14px;color:var(--mut);margin:18px 0 4px}
+          label{display:block;font-size:14px;color:var(--mut);margin:10px 0}
+          input:not([type=file]),select,textarea{display:block;width:100%;margin-top:4px;padding:10px;border:1px solid #b9c3bf;border-radius:10px;background:#fff;color:var(--ink);font-size:16px}
+          .item{display:flex;gap:12px;align-items:center;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:10px 0}
+          .item b{display:block;font-weight:600;overflow-wrap:anywhere}.item small,.mut{color:var(--mut);font-size:14px}.item em{font-style:normal;font-size:22px;width:28px;text-align:center}
+          #sBody img{max-width:100%;border-radius:10px;margin:8px 0;display:block}
+          progress{width:100%;height:12px;accent-color:var(--g)}
+          .pin{width:34px;height:34px;min-height:0;padding:0;border:2px solid #fff;border-radius:50%;background:var(--g);box-shadow:0 1px 4px #0006;font-size:17px;line-height:1;display:grid;place-items:center}
+          .me{width:40px;height:40px;display:grid;place-items:center;pointer-events:none;z-index:2}.me svg{grid-area:1/1;width:40px;height:40px;opacity:0;transition:transform .4s;filter:drop-shadow(0 1px 2px #0007)}.me path{fill:#1769e0;stroke:#fff;stroke-width:3;stroke-linejoin:round}
+          .me::after{content:'';grid-area:1/1;width:20px;height:20px;border-radius:50%;background:#1769e0;border:3px solid #fff;box-shadow:0 0 0 1px #1769e0,0 1px 6px #0006}.me.dir svg{opacity:1}.me.dir::after{display:none}
+          @media(prefers-reduced-motion:reduce){.me svg{transition:none}}
+          #toast{position:fixed;left:16px;right:16px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:20;background:#1c2422;color:#fff;border-radius:10px;padding:12px 14px;font-size:15px}
+          .here{display:grid;gap:2px;background:#eef3f0;border-radius:12px;padding:12px 14px}.here b{font-size:17px}.here small{color:var(--mut)}.here .row{margin-top:8px}.here button{padding:8px 10px;font-size:15px}
+          .via{display:flex;align-items:center}.via>:last-child{border:0;color:var(--red)}.gap{margin:12px 0}
+          .find{display:flex;gap:8px;margin:12px 0}.find input{flex:1;min-width:0;margin:0!important}
+          .big{font-size:22px;font-weight:700;margin:4px 0 10px}.warn{background:#fff1d6;border-radius:10px;padding:10px 12px;margin:8px 0}
+          #sBody>.pri{width:100%}
+          .now{display:flex;align-items:center;gap:12px}.now>span{font-size:46px;line-height:1}.now>b{font-size:40px;line-height:1}.now small{display:block;color:var(--mut)}
+          .day{display:grid;grid-template-columns:7em 26px 1fr auto;gap:8px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}.day span{white-space:nowrap}.day em{font-style:normal;font-size:20px}.day small{color:var(--mut);font-size:14px}
+          .stop{width:26px;height:26px;border-radius:50%;background:#1769e0;color:#fff;border:2px solid #fff;display:grid;place-items:center;font-weight:700;font-size:13px;box-shadow:0 1px 4px #0006}
+          EOF_FILE
+          cat > site/dl-worker.js <<'EOF_FILE'
+          // Зургийг хэсэг хэсгээр татаж утасны санах ойд бичнэ. Тасарвал дууссан хэсгээс нь үргэлжилнэ.
+          onmessage = async ({data: {base, info}}) => {
+            let h;
+            try {
+              const dir = await navigator.storage.getDirectory();
+              const fh = await dir.getFileHandle('map-' + info.build + '.pmtiles', {create: true});
+              h = await fh.createSyncAccessHandle();
+              let n = Math.floor(Math.min(await h.getSize(), info.size) / info.part);
+              const parts = Math.ceil(info.size / info.part);
+              postMessage({type: 'progress', done: n * info.part});
+              for (; n < parts; n++) {
+                const want = Math.min(info.part, info.size - n * info.part);
+                let buf;
+                for (let a = 0; ; a++) {
+                  try {
+                    const r = await fetch(base + 'map/' + info.build + '-' + String(n).padStart(3, '0') + '.bin', {cache: 'no-store'});
+                    if (!r.ok) throw new Error('HTTP ' + r.status);
+                    buf = await r.arrayBuffer();
+                    if (buf.byteLength !== want) throw new Error('хэсэг дутуу ирлээ');
+                    break;
+                  } catch (e) { if (a >= 4) throw e; await new Promise(k => setTimeout(k, 1000 * 2 ** a)); }
+                }
+                if (h.write(new Uint8Array(buf), {at: n * info.part}) !== want) throw new Error('утасны санах ой дүүрсэн');
+                await h.flush();
+                postMessage({type: 'progress', done: n * info.part + want});
+              }
+              await h.truncate(info.size);
+              const m = new Uint8Array(7); h.read(m, {at: 0});
+              if (new TextDecoder().decode(m) !== 'PMTiles') { await h.truncate(0); throw new Error('файл гэмтсэн'); }
+              await h.flush(); await h.close(); h = null;
+              postMessage({type: 'done'});
+            } catch (e) { try { if (h) await h.close(); } catch (_) {} postMessage({type: 'error', message: e.message || String(e)}); }
+          };
+          EOF_FILE
+          cat > site/sw.js <<'EOF_FILE'
+          const V = 'app-__BUILD__';
+          const R = ['0-255', '256-511', '768-1023', '1024-1279', '1280-1535', '7680-7935', '8192-8447', '8448-8703'];
+          const FILES = ['./', 'index.html', 'app.css', 'app.js', 'dl-worker.js', 'manifest.webmanifest', 'icon.png', 'lib/maplibre-gl.js', 'lib/maplibre-gl.css', 'lib/pmtiles.js', 'lib/basemaps.js',
+            'sprites/light.json', 'sprites/light.png', 'sprites/light@2x.json', 'sprites/light@2x.png',
+            ...['Regular', 'Medium', 'Italic'].flatMap(f => R.map(r => 'fonts/Noto%20Sans%20' + f + '/' + r + '.pbf'))];
+          self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(FILES.map(f => new Request(f, {cache: 'reload'})))).then(() => self.skipWaiting())));
+          self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('app-') && x !== V).map(x => caches.delete(x)))).then(() => self.clients.claim())));
+          self.addEventListener('fetch', e => {
+            const u = new URL(e.request.url);
+            if (e.request.method !== 'GET' || u.origin !== location.origin || u.pathname.includes('/map/') || u.pathname.endsWith('/map-info.json')) return;
+            e.respondWith((async () => {
+              const hit = await (await caches.open(V)).match(e.request, {ignoreSearch: true});
+              if (hit) return hit;
+              // Ховор үсгийн фонт олдохгүй бол хоосон хариу өгнө, эс бөгөөс бусад нэрс ч харагдахгүй болно
+              if (u.pathname.includes('/fonts/')) { try { const r = await fetch(e.request); if (r.ok) return r; } catch (_) {} return new Response(new ArrayBuffer(0), {headers: {'Content-Type': 'application/x-protobuf'}}); }
+              return fetch(e.request);
+            })());
+          });
+          EOF_FILE
+          cat > site/manifest.webmanifest <<'EOF_FILE'
+          {"name":"Миний газрын зураг","short_name":"Миний зураг","lang":"mn","start_url":"./","scope":"./","display":"standalone","background_color":"#ffffff","theme_color":"#1f4d3f","icons":[{"src":"icon.png","sizes":"512x512","type":"image/png","purpose":"any"}]}
+          EOF_FILE
+      - name: App files 2
+        run: |
+          mkdir -p site
+          cat > site/app.js <<'EOF_FILE'
+          'use strict';
+          const $ = id => document.getElementById(id);
+          const KINDS = {fish:['🐟','Загасны цэг'],camp:['⛺','Отог'],ford:['🌊','Гарам'],fuel:['⛽','Шатахуун'],water:['💧','Худаг, ус'],danger:['⚠️','Аюултай'],other:['📍','Бусад']};
+          const BASE = new URL('.', location.href).href;
+          let map, info = null, localMap = null, me = null, meMarker, follow = false, watchId = null, track = null, lastSave = 0, wake = null, markers = [], worker = null, dl = null, shownTrack = null, route = null, routeMarks = [], placeCb = null;
+
+          /* ---------- туслах ---------- */
+          function el(tag, props, ...kids) { const e = Object.assign(document.createElement(tag), props || {}); e.append(...kids.filter(k => k != null)); return e; }
+          let toastT; function toast(m) { $('toast').textContent = m; $('toast').hidden = false; clearTimeout(toastT); toastT = setTimeout(() => $('toast').hidden = true, 4000); }
+          function sheet(title, ...kids) { $('toast').hidden = true; $('sTitle').textContent = title; $('sBody').replaceChildren(...kids.filter(Boolean)); $('sheet').hidden = false; $('sBody').scrollTop = 0; }
+          function closeSheet() { $('sheet').hidden = true; dlUI = null; }
+          const mb = n => (n / 1048576).toFixed(0) + ' МБ';
+          const fmtD = m => m < 1000 ? Math.round(m) + ' м' : (m / 1000).toFixed(m < 1e4 ? 2 : 1) + ' км';
+          const fmtT = ms => { const s = Math.max(0, Math.round(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? h + ' ц ' + m + ' мин' : m + ' мин'; };
+          const fmtDate = t => { const d = new Date(t), p = n => String(n).padStart(2, '0'); return d.getFullYear() + '.' + p(d.getMonth() + 1) + '.' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()); };
+          function dist(a, b) { const r = Math.PI / 180, x = Math.sin((b[1] - a[1]) * r / 2), y = Math.sin((b[0] - a[0]) * r / 2); return 12742000 * Math.asin(Math.sqrt(x * x + Math.cos(a[1] * r) * Math.cos(b[1] * r) * y * y)); }
+          function azimuth(a, b) { const r = Math.PI / 180, y = Math.sin((b[0] - a[0]) * r) * Math.cos(b[1] * r), x = Math.cos(a[1] * r) * Math.sin(b[1] * r) - Math.sin(a[1] * r) * Math.cos(b[1] * r) * Math.cos((b[0] - a[0]) * r); return (Math.atan2(y, x) / r + 360) % 360; }
+          function bearing(a, b) { const d = azimuth(a, b); return ['хойд', 'зүүн хойд', 'зүүн', 'зүүн өмнөд', 'өмнөд', 'баруун өмнөд', 'баруун', 'баруун хойд'][Math.round(d / 45) % 8]; }
+          const lenOf = pts => { let s = 0; for (let i = 1; i < pts.length; i++) s += dist(pts[i - 1], pts[i]); return s; };
+          const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+          /* ---------- өгөгдлийн сан (зөвхөн утсан дээр) ---------- */
+          let dbp; function db() { return dbp = dbp || new Promise((ok, no) => { const r = indexedDB.open('minii-zurag', 2); r.onupgradeneeded = () => { for (const s of ['points', 'tracks', 'routes']) if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s, {keyPath: 'id'}); }; r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }); }
+          async function tx(store, mode, fn) { const d = await db(); return new Promise((ok, no) => { const t = d.transaction(store, mode), q = fn(t.objectStore(store)); t.oncomplete = () => ok(q && q.result); t.onerror = t.onabort = () => no(t.error); }); }
+          const all = s => tx(s, 'readonly', o => o.getAll()), put = (s, v) => tx(s, 'readwrite', o => o.put(v)), del = (s, id) => tx(s, 'readwrite', o => o.delete(id));
+
+          /* ---------- газрын зургийн файл ---------- */
+          // Сервер дээр зураг хэд хэдэн хэсэгт хуваагдсан байдаг. Интернэттэй үед хэсгээс нь шууд уншина.
+          class PartsSource {
+            constructor(i) { this.i = i; }
+            getKey() { return 'online-' + this.i.build; }
+            async getBytes(off, len, signal) {
+              const end = Math.min(off + len, this.i.size), out = new Uint8Array(Math.max(0, end - off));
+              for (let p = off; p < end;) {
+                const n = Math.floor(p / this.i.part), a = p - n * this.i.part, b = Math.min(this.i.part, a + end - p);
+                const r = await fetch(BASE + 'map/' + this.i.build + '-' + String(n).padStart(3, '0') + '.bin', {signal, headers: {Range: 'bytes=' + a + '-' + (b - 1)}});
+                if (!r.ok) throw new Error('HTTP ' + r.status);
+                let buf = new Uint8Array(await r.arrayBuffer()); if (r.status === 200) buf = buf.subarray(a, b);
+                out.set(buf, p - off); p += b - a;
+              }
+              return {data: out.buffer};
+            }
+          }
+          class LocalSource {
+            constructor(f, key) { this.f = f; this.k = key; }
+            getKey() { return this.k; }
+            async getBytes(off, len) { return {data: await this.f.slice(off, off + len).arrayBuffer()}; }
+          }
+          async function findLocal() {
+            let m; try { m = JSON.parse(localStorage.getItem('map')); } catch (e) { m = null; }
+            if (!m) return null;
+            try { const dir = await navigator.storage.getDirectory(), f = await (await dir.getFileHandle('map-' + m.build + '.pmtiles')).getFile(); return f.size === m.size ? {build: m.build, size: m.size, file: f} : null; } catch (e) { return null; }
+          }
+          const protocol = new pmtiles.Protocol();
+          function makeStyle(src) {
+            const st = {version: 8, glyphs: BASE + 'fonts/{fontstack}/{range}.pbf', sprite: BASE + 'sprites/light', sources: {}, layers: []};
+            if (!src) { st.layers.push({id: 'background', type: 'background', paint: {'background-color': '#e8ece9'}}); return st; }
+            protocol.add(new pmtiles.PMTiles(src));
+            st.sources.base = {type: 'vector', url: 'pmtiles://' + src.getKey(), attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors · Protomaps'};
+            st.layers = basemaps.layers('base', basemaps.namedFlavor('light'), {lang: 'ru'});
+            // Нэрсийг орон нутгийн (монгол) хэлээр нь харуулна
+            for (const l of st.layers) if (l.type === 'symbol' && l.layout && /"(pgf:)?name/.test(JSON.stringify(l.layout['text-field'] || ''))) l.layout['text-field'] = ['coalesce', ['get', 'name:mn'], ['get', 'name']];
+            return st;
+          }
+          function currentSource() { return localMap ? new LocalSource(localMap.file, 'local-' + localMap.build) : info ? new PartsSource(info) : null; }
+          function overlays() {
+            if (map.getSource('trk')) return;
+            map.addSource('rte', {type: 'geojson', data: routeGeo()});
+            map.addLayer({id: 'rte-case', type: 'line', source: 'rte', layout: {'line-cap': 'round', 'line-join': 'round'}, paint: {'line-color': '#fff', 'line-width': 8}});
+            map.addLayer({id: 'rte', type: 'line', source: 'rte', layout: {'line-cap': 'round', 'line-join': 'round'}, paint: {'line-color': '#1769e0', 'line-width': 5}});
+            map.addSource('trk', {type: 'geojson', data: trackGeo()});
+            map.addLayer({id: 'trk-case', type: 'line', source: 'trk', layout: {'line-cap': 'round', 'line-join': 'round'}, paint: {'line-color': '#fff', 'line-width': 7}});
+            map.addLayer({id: 'trk', type: 'line', source: 'trk', layout: {'line-cap': 'round', 'line-join': 'round'}, paint: {'line-color': '#c8321f', 'line-width': 4}});
+          }
+          function trackGeo() { const f = [shownTrack, track].filter(t => t && t.pts.length > 1).map(t => ({type: 'Feature', properties: {}, geometry: {type: 'LineString', coordinates: t.pts.map(p => [p[0], p[1]])}})); return {type: 'FeatureCollection', features: f}; }
+          function drawTrack() { const s = map.getSource('trk'); if (s) s.setData(trackGeo()); }
+          function applyStyle() { map.setStyle(makeStyle(currentSource()), {diff: false}); map.once('styledata', overlays); chip(); }
+          function chip() {
+            $('chip').textContent = dl ? 'Татаж байна ' + Math.floor(dl.done / dl.size * 100) + '%' : localMap ? '✓ Офлайн бэлэн' : info ? '⚠ Зураг татаагүй' : '⚠ Зураг алга';
+          }
+
+          /* ---------- офлайн татах ---------- */
+          let dlUI = null;
+          function mapSheet() {
+            const kids = [];
+            if (localMap) kids.push(el('p', {}, 'Монголын зураг утсанд хадгалагдсан: ' + mb(localMap.size) + ', ' + String(localMap.build).slice(0, 8).replace(/(....)(..)(..)/, '$1.$2.$3') + '-ны өгөгдөл.'));
+            else kids.push(el('p', {}, 'Зургийг нэг удаа татчихвал сүлжээгүй газар ажиллана. Wi-Fi дээр татаарай, татаж дуустал аппаа нээлттэй байлгана.'));
+            if (!localMap && !matchMedia('(display-mode: standalone)').matches && !navigator.standalone && /iPhone|iPad/.test(navigator.userAgent)) kids.push(el('p', {}, el('b', {}, 'Эхлээд Safari-ийн Share → Add to Home Screen хийгээд, тэндээс нээж татаарай. '), 'Хөтөч болон Home Screen дээрх апп тусдаа санах ойтой.'));
+            if (dl) {
+              const p = el('progress', {max: dl.size, value: dl.done}), t = el('p', {className: 'mut'}, mb(dl.done) + ' / ' + mb(dl.size)); dlUI = {p, t};
+              kids.push(p, t, el('button', {type: 'button', onclick: () => { stopDl(); mapSheet(); }}, 'Түр зогсоох'));
+            } else if (info && (!localMap || localMap.build !== info.build)) kids.push(el('button', {className: 'pri', type: 'button', onclick: () => { startDl(); mapSheet(); }}, (localMap ? 'Шинэчлэх' : 'Татах') + ' (' + mb(info.size) + ')'));
+            else if (!info) kids.push(el('p', {className: 'mut'}, 'Татах, шинэчлэхийн тулд интернэтэд холбогдоно уу.'));
+            else kids.push(el('p', {className: 'mut'}, 'Хамгийн сүүлийн хувилбар.'));
+            kids.push(el('h3', {}, 'Нөөцлөлт'), el('p', {className: 'mut'}, 'Цэг, трек, маршрут, зураг зөвхөн энэ утсанд хадгалагдана. Аппыг устгавал бүгд устана, тиймээс аялал бүрийн дараа нөөцөлж байгаарай.'),
+              el('div', {className: 'row'}, el('button', {type: 'button', onclick: backup}, 'Нөөцлөх'), el('button', {type: 'button', onclick: () => pick('', importFile)}, 'Сэргээх / GPX оруулах')));
+            sheet('Офлайн зураг', ...kids);
+          }
+          function startDl() {
+            if (dl || !info) return;
+            if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+            dl = {done: 0, size: info.size}; const target = info; keepAwake(); chip();
+            worker = new Worker('dl-worker.js');
+            worker.onmessage = async e => {
+              const m = e.data;
+              if (m.type === 'progress') { dl.done = m.done; chip(); if (dlUI) { dlUI.p.value = m.done; dlUI.t.textContent = mb(m.done) + ' / ' + mb(dl.size); } }
+              else if (m.type === 'done') {
+                const old = localMap; stopDl(); localStorage.setItem('map', JSON.stringify({build: target.build, size: target.size})); localMap = await findLocal();
+                if (!localMap) { toast('Татсан файлыг нээж чадсангүй'); chip(); return; }
+                applyStyle(); toast('Офлайн зураг бэлэн боллоо');
+                if (old && old.build !== target.build) try { await (await navigator.storage.getDirectory()).removeEntry('map-' + old.build + '.pmtiles'); } catch (e) {}
+                if (!$('sheet').hidden && $('sTitle').textContent === 'Офлайн зураг') mapSheet();
+              } else { stopDl(); toast('Татаж чадсангүй: ' + m.message + '. Дахин татахад үлдсэн хэсгээс нь үргэлжилнэ.'); if (dlUI) mapSheet(); }
+            };
+            worker.onerror = () => { stopDl(); toast('Татах үйлдэл ажилласангүй. iOS-оо шинэчилнэ үү.'); if (dlUI) mapSheet(); };
+            worker.postMessage({base: BASE, info: target});
+          }
+          function stopDl() { if (worker) worker.terminate(); worker = null; dl = null; if (!track) letSleep(); chip(); }
+
+          /* ---------- дэлгэц унтраахгүй ---------- */
+          async function keepAwake() { try { if (navigator.wakeLock && !wake) { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => wake = null); } } catch (e) { wake = null; } }
+          function letSleep() { if (wake) wake.release().catch(() => {}); wake = null; }
+
+          /* ---------- байршил ба трек ---------- */
+          function startGps() {
+            if (watchId != null) return;
+            if (!navigator.geolocation) { toast('Байршил тогтоох боломжгүй төхөөрөмж'); return; }
+            watchId = navigator.geolocation.watchPosition(onPos, e => {
+              if (e.code === 1) { navigator.geolocation.clearWatch(watchId); watchId = null; follow = false; bar(); toast('Байршлын зөвшөөрөл хаалттай байна. Утасны Settings → Privacy → Location Services хэсгээс нээнэ үү.'); }
+              else if (!me) toast('GPS дохио хайж байна, ил задгай газар гарна уу');
+            }, {enableHighAccuracy: true, maximumAge: 2000, timeout: 30000});
+          }
+          // Явж буй чиг: GPS өөрөө өгвөл түүнийг, үгүй бол сүүлийн хөдөлгөөнөөс тооцно. Зогсоход сүүлийн чиг үлдэнэ.
+          let dirFrom = null, dirAngle = null;
+          function updateDir(c) {
+            const ll = [c.longitude, c.latitude]; let d = null;
+            if (c.speed > 0.8 && Number.isFinite(c.heading) && c.heading >= 0) { d = c.heading; dirFrom = ll; }
+            else if (!dirFrom) dirFrom = ll;
+            else if (c.accuracy <= 50 && dist(dirFrom, ll) >= Math.max(10, c.accuracy)) { d = azimuth(dirFrom, ll); dirFrom = ll; }
+            if (d == null) return;
+            dirAngle = dirAngle == null ? d : dirAngle + ((d - dirAngle) % 360 + 540) % 360 - 180; // богино талаараа эргэнэ
+            const e = meMarker.getElement(); e.classList.add('dir'); e.firstChild.style.transform = 'rotate(' + dirAngle + 'deg)';
+          }
+          function meIcon() { const e = el('div', {className: 'me'}); e.innerHTML = '<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 3 33 35 20 28 7 35Z"/></svg>'; return e; }
+          function onPos(p) {
+            const c = p.coords, first = !me; me = {ll: [c.longitude, c.latitude], acc: c.accuracy, alt: c.altitude, spd: c.speed, t: p.timestamp};
+            if (!meMarker) meMarker = new maplibregl.Marker({element: meIcon()}).setLngLat(me.ll).addTo(map); else meMarker.setLngLat(me.ll);
+            updateDir(c);
+            if (follow) map.easeTo({center: me.ll, zoom: first ? Math.max(map.getZoom(), 13) : map.getZoom(), duration: 500});
+            if (track && c.accuracy <= 50) {
+              const l = track.pts[track.pts.length - 1];
+              if (!l || dist(l, me.ll) >= Math.max(5, c.accuracy / 3)) { if (l) track.len += dist(l, me.ll); track.pts.push([+c.longitude.toFixed(6), +c.latitude.toFixed(6), c.altitude == null ? null : Math.round(c.altitude), p.timestamp]); drawTrack(); if (Date.now() - lastSave > 10000) saveTrack(); }
+            }
+            stats();
+          }
+          function saveTrack() { if (!track || track.pts.length < 2) return Promise.resolve(); lastSave = Date.now(); return put('tracks', track).catch(() => toast('Трек хадгалж чадсангүй, санах ой дүүрсэн байж магадгүй')); }
+          function stats() {
+            const s = []; if (track) s.push(fmtD(track.len), fmtT(Date.now() - track.start));
+            if (me) { if (me.spd > 0.5) s.push(Math.round(me.spd * 3.6) + ' км/ц'); if (me.alt != null) s.push(Math.round(me.alt) + ' м өндөр'); s.push('±' + Math.round(me.acc) + ' м'); }
+            if (route && me) { const q = routePos(me.ll, route); s.push(q.off > 300 ? 'маршрутаас ' + fmtD(q.off) + ' зайд' : 'үлдсэн ' + fmtD(q.left)); }
+            $('stats').textContent = s.join('  ·  '); $('stats').hidden = !s.length;
+          }
+          function bar() { $('bLoc').classList.toggle('on', follow); $('bTrk').classList.toggle('rec', !!track); $('bTrk').querySelector('i').textContent = track ? '■' : '●'; $('bTrk').querySelector('span').textContent = track ? 'Зогсоох' : 'Трек'; }
+          async function toggleTrack() {
+            if (!track) { shownTrack = null; track = {id: uid(), name: 'Трек ' + fmtDate(Date.now()), start: Date.now(), len: 0, pts: []}; lastSave = 0; follow = true; startGps(); keepAwake(); drawTrack(); bar(); stats(); toast('Трек бичиж эхэллээ. Дэлгэц унтарвал бичилт түр зогсоно.'); return; }
+            const t = track; t.end = Date.now(); if (t.pts.length > 1) { await saveTrack(); shownTrack = t; toast('Хадгаллаа: ' + fmtD(t.len)); } else toast('Хөдөлгөөн бүртгэгдээгүй тул хадгалсангүй');
+            track = null; if (!dl) letSleep(); drawTrack(); bar(); stats();
+          }
+
+          /* ---------- цэгүүд ---------- */
+          async function drawPoints() {
+            markers.forEach(m => m.remove()); markers = [];
+            for (const p of await all('points')) { const b = el('button', {className: 'pin', type: 'button', title: p.name, onclick: e => { e.stopPropagation(); viewPoint(p); }}, (KINDS[p.kind] || KINDS.other)[0]); b.setAttribute('aria-label', p.name); markers.push(new maplibregl.Marker({element: b}).setLngLat(p.ll).addTo(map)); }
+          }
+          function placeMode(on, cb) { placeCb = on ? cb || null : null; $('place').hidden = $('cross').hidden = !on; $('pGps').disabled = !me; if (on) { follow = false; bar(); } }
+          function editPoint(p) {
+            const isNew = !p.id; let photo = p.photo || null;
+            const kind = el('select', {}, ...Object.entries(KINDS).map(([k, v]) => el('option', {value: k, selected: k === p.kind}, v[0] + ' ' + v[1])));
+            const name = el('input', {value: p.name || '', placeholder: 'Ж: Том булан', maxLength: 120}), note = el('textarea', {rows: 3, value: p.note || '', placeholder: 'Өгөөш, усны түвшин, замын нөхцөл…'});
+            const img = el('img', {alt: 'Цэгийн зураг', src: photo || '', hidden: !photo});
+            const file = el('input', {type: 'file', accept: 'image/*', onchange: async () => { if (!file.files[0]) return; try { photo = await shrink(file.files[0]); img.src = photo; img.hidden = false; } catch (e) { toast('Зургийг уншиж чадсангүй'); } }});
+            sheet(isNew ? 'Шинэ цэг' : 'Цэг засах', el('label', {}, 'Төрөл', kind), el('label', {}, 'Нэр', name), el('label', {}, 'Тэмдэглэл', note), el('label', {}, 'Зураг ', file), img,
+              el('p', {className: 'mut'}, p.ll[1].toFixed(5) + ', ' + p.ll[0].toFixed(5)),
+              el('button', {className: 'pri', type: 'button', onclick: async () => { const v = {id: p.id || uid(), t: p.t || Date.now(), ll: p.ll, kind: kind.value, name: name.value.trim() || KINDS[kind.value][1], note: note.value.trim(), photo}; try { await put('points', v); } catch (e) { toast('Хадгалж чадсангүй'); return; } await drawPoints(); closeSheet(); toast('Цэг хадгаллаа'); }}, 'Хадгалах'));
+          }
+          function shrink(f) { return new Promise((ok, no) => { const u = URL.createObjectURL(f), i = new Image(); i.onload = () => { const k = Math.min(1, 1280 / Math.max(i.width, i.height)), c = el('canvas', {width: Math.round(i.width * k), height: Math.round(i.height * k)}); c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); URL.revokeObjectURL(u); ok(c.toDataURL('image/jpeg', .8)); }; i.onerror = no; i.src = u; }); }
+          function viewPoint(p) {
+            const k = KINDS[p.kind] || KINDS.other;
+            sheet(k[0] + ' ' + p.name, el('p', {className: 'mut'}, k[1] + ' · ' + fmtDate(p.t)), me ? el('p', {}, 'Танаас шулуунаар ' + fmtD(dist(me.ll, p.ll)) + ', ' + bearing(me.ll, p.ll) + ' зүгт') : null, p.note ? el('p', {}, p.note) : null, p.photo ? el('img', {src: p.photo, alt: p.name}) : null, el('p', {className: 'mut'}, p.ll[1].toFixed(5) + ', ' + p.ll[0].toFixed(5)),
+              el('div', {className: 'row'}, el('button', {type: 'button', onclick: () => { follow = false; bar(); closeSheet(); map.flyTo({center: p.ll, zoom: Math.max(map.getZoom(), 13)}); }}, 'Зураг дээр'), el('button', {type: 'button', onclick: () => editPoint(p)}, 'Засах'), el('button', {type: 'button', onclick: () => save(gpx([p], []), fileName(p.name) + '.gpx', 'application/gpx+xml')}, 'Илгээх'), el('button', {type: 'button', className: 'del', onclick: async () => { if (confirm('«' + p.name + '» цэгийг устгах уу?')) { await del('points', p.id); await drawPoints(); closeSheet(); } }}, 'Устгах')));
+          }
+          function viewTrack(t) {
+            sheet(t.name, el('p', {}, fmtD(t.len) + (t.end && t.end > t.start ? ' · ' + fmtT(t.end - t.start) : '') + ' · ' + fmtDate(t.start)), el('div', {className: 'row'},
+              el('button', {type: 'button', onclick: () => { shownTrack = t; follow = false; bar(); drawTrack(); closeSheet(); const x = t.pts.map(p => p[0]), y = t.pts.map(p => p[1]), mn = a => a.reduce((m, v) => Math.min(m, v), Infinity), mx = a => a.reduce((m, v) => Math.max(m, v), -Infinity); map.fitBounds([[mn(x), mn(y)], [mx(x), mx(y)]], {padding: 60, maxZoom: 15}); }}, 'Зураг дээр'),
+              el('button', {type: 'button', onclick: async () => { const n = prompt('Нэр', t.name); if (n && n.trim()) { t.name = n.trim(); await put('tracks', t); viewTrack(t); } }}, 'Нэрлэх'),
+              el('button', {type: 'button', onclick: () => save(gpx([], [t]), fileName(t.name) + '.gpx', 'application/gpx+xml')}, 'Илгээх'),
+              el('button', {type: 'button', className: 'del', onclick: async () => { if (confirm('«' + t.name + '» трекийг устгах уу?')) { await del('tracks', t.id); if (shownTrack && shownTrack.id === t.id) shownTrack = null; drawTrack(); closeSheet(); } }}, 'Устгах')));
+          }
+          const row = (i, x, y, f) => el('button', {className: 'item', type: 'button', onclick: f}, el('em', {}, i), el('span', {}, el('b', {}, x), el('small', {}, y)));
+          const coord = ll => ll[1].toFixed(5) + ', ' + ll[0].toFixed(5);
+          function nearTown(ll) { const t = TOWNS.map(x => ({n: x[0], ll: [x[1], x[2]], d: dist(ll, [x[1], x[2]])})).sort((p, q) => p.d - q.d)[0]; return t.d < 3000 ? t.n : t.n + ' хотоос ' + fmtD(t.d) + ', ' + bearing(t.ll, ll) + ' зүгт'; }
+          async function listSheet() {
+            startGps();
+            const near = (x, y) => me ? dist(me.ll, x.ll) - dist(me.ll, y.ll) : y.t - x.t;
+            const ps = (await all('points')).sort(near), ts = (await all('tracks')).filter(t => !track || t.id !== track.id).sort((x, y) => y.start - x.start), rs = (await all('routes')).sort((x, y) => y.t - x.t);
+            const w = lastWx();
+            sheet('Жагсаалт', el('h3', {}, 'Одоо байгаа байршил'),
+              me ? el('div', {className: 'here'}, el('b', {}, nearTown(me.ll)), el('span', {}, coord(me.ll)), el('small', {}, 'Нарийвчлал ±' + Math.round(me.acc) + ' м' + (me.alt != null ? ' · ' + Math.round(me.alt) + ' м өндөрт' : '') + ' · ' + fmtDate(me.t).slice(-5)),
+                el('div', {className: 'row'}, el('button', {type: 'button', onclick: () => { closeSheet(); $('bLoc').click(); }}, 'Зураг дээр'), el('button', {type: 'button', onclick: () => copy(coord(me.ll))}, 'Хуулах'), el('button', {type: 'button', onclick: () => editPoint({ll: me.ll, kind: 'fish'})}, 'Цэг болгох')))
+                : el('p', {className: 'mut'}, 'GPS дохио хайж байна. Ил задгай газар хэдэн секунд хүлээгээд жагсаалтаа дахин нээнэ үү.'),
+              el('h3', {}, 'Аялал'),
+              row('🧭', 'Маршрут төлөвлөх', 'Хаанаас, хаа хүрэх, зай, хугацаа', () => planSheet()),
+              row(w ? wx(w.data.current.weather_code)[0] : '⛅', 'Цаг агаар', w ? w.name + ' ' + deg(w.data.current.temperature_2m) + ', ' + ago(w.t) : '7 хоногийн урьдчилсан мэдээ', () => wxSheet()),
+              ...rs.map(r => row('🛣', r.name, fmtD(r.len) + (r.dur ? ' · ' + fmtT(r.dur * 1000) : ' · шулуунаар') + (route && route.id === r.id ? ' · зураг дээр' : ''), () => viewRoute(r))),
+              el('h3', {}, 'Цэгүүд' + (me && ps.length ? ' (ойрхон нь эхэнд)' : '')), ...(ps.length ? ps.map(p => row((KINDS[p.kind] || KINDS.other)[0], p.name, me ? fmtD(dist(me.ll, p.ll)) + ', ' + bearing(me.ll, p.ll) : fmtDate(p.t), () => viewPoint(p))) : [el('p', {className: 'mut'}, 'Одоогоор цэг алга. Доорх «Цэг» товчоор нэмнэ.')]),
+              el('h3', {}, 'Трекүүд'), ...(ts.length ? ts.map(t => row('〰', t.name, fmtD(t.len), () => viewTrack(t))) : [el('p', {className: 'mut'}, 'Одоогоор трек алга.')]),
+              ps.length + ts.length ? el('p', {}, el('button', {type: 'button', onclick: () => save(gpx(ps, ts), 'minii-zurag.gpx', 'application/gpx+xml')}, 'Бүгдийг GPX-ээр илгээх')) : null);
+          }
+          async function copy(t) { try { await navigator.clipboard.writeText(t); toast('Хууллаа: ' + t); } catch (e) { toast(t); } }
+
+          /* ---------- газар сонгох ---------- */
+          // Аймгийн төв, хотууд: сүлжээгүй үед ч сонгож болно [нэр, уртраг, өргөрөг]
+          const TOWNS = [['Улаанбаатар',106.92,47.92],['Дархан',105.95,49.47],['Эрдэнэт',104.05,49.03],['Хархорин',102.83,47.2],['Цэцэрлэг',101.45,47.48],['Мөрөн',100.16,49.64],['Булган',103.53,48.81],['Сүхбаатар',106.2,50.23],['Зуунмод',106.95,47.71],['Арвайхээр',102.78,46.26],['Баянхонгор',100.72,46.19],['Алтай',96.25,46.37],['Улиастай',96.85,47.74],['Ховд',91.64,48.01],['Өлгий',89.97,48.97],['Улаангом',92.07,49.98],['Даланзадгад',104.43,43.57],['Мандалговь',106.27,45.76],['Чойр',108.36,46.36],['Сайншанд',110.14,44.89],['Чойбалсан',114.53,48.07],['Баруун-Урт',113.28,46.68],['Өндөрхаан (Чингис)',110.66,47.32]];
+          async function fetchPlaces(q) {
+            const r = await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=mn&limit=8&accept-language=mn&q=' + encodeURIComponent(q), {signal: AbortSignal.timeout(12000)});
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            return (await r.json()).map(x => ({name: x.name || x.display_name.split(',')[0], sub: x.display_name, ll: [+x.lon, +x.lat]})).filter(x => okLL(x.ll));
+          }
+          async function pickPlace(title, cb) {
+            const ps = await all('points'), out = el('div'), q = el('input', {type: 'search', placeholder: 'Сум, гол, нуур, хот…', enterKeyHint: 'search'});
+            const local = () => { const s = q.value.trim().toLowerCase(), f = x => !s || x.toLowerCase().includes(s); return [...ps.filter(p => f(p.name)).map(p => row((KINDS[p.kind] || KINDS.other)[0], p.name, 'Миний цэг', () => cb({name: p.name, ll: p.ll}))), ...TOWNS.filter(t => f(t[0])).map(t => row('🏙', t[0], 'Хот, аймгийн төв', () => cb({name: t[0], ll: [t[1], t[2]]})))]; };
+            const show = () => out.replaceChildren(...local()); q.oninput = show; show();
+            const find = async () => {
+              const s = q.value.trim(); if (s.length < 2) return; q.blur(); out.replaceChildren(el('p', {className: 'mut'}, 'Хайж байна…'));
+              try { const r = await fetchPlaces(s); out.replaceChildren(...local(), ...r.map(x => row('📍', x.name, x.sub, () => cb({name: x.name, ll: x.ll}))), el('p', {className: 'mut'}, r.length ? 'Хайлт: © OpenStreetMap contributors' : 'Интернэт хайлтаар олдсонгүй. Зураг дээрээс сонгоно уу.')); }
+              catch (e) { out.replaceChildren(el('p', {className: 'mut'}, 'Интернэт хайлт ажиллахгүй байна. Доорхоос эсвэл зураг дээрээс сонгоно уу.'), ...local()); }
+            };
+            sheet(title, row('◎', 'Миний байршил', me ? coord(me.ll) : 'GPS дохио хүлээж байна', () => { if (me) cb({name: 'Миний байршил', ll: me.ll}); else { startGps(); toast('GPS дохио хараахан ирээгүй байна'); } }),
+              row('✛', 'Зураг дээрээс сонгох', 'Голын тэмдгээр заана', () => { closeSheet(); placeMode(true, ll => cb({name: nearTown(ll), ll})); }),
+              el('form', {className: 'find', onsubmit: e => { e.preventDefault(); find(); }}, q, el('button', {className: 'pri'}, 'Хайх')), out);
+          }
+
+          /* ---------- маршрут ---------- */
+          let plan = {from: null, to: null, via: []};
+          async function fetchRoute(lls) {
+            let err; for (const s of ['https://routing.openstreetmap.de/routed-car', 'https://router.project-osrm.org']) try {
+              const r = await fetch(s + '/route/v1/driving/' + lls.map(l => l[0].toFixed(6) + ',' + l[1].toFixed(6)).join(';') + '?overview=full&geometries=geojson', {signal: AbortSignal.timeout(20000)}), j = await r.json();
+              if (j.code === 'NoRoute' || j.code === 'NoSegment') return null;
+              if (j.code !== 'Ok') throw new Error(j.code);
+              return {pts: j.routes[0].geometry.coordinates, len: j.routes[0].distance, dur: j.routes[0].duration, snap: j.waypoints.map(w => ({ll: w.location, d: w.distance}))};
+            } catch (e) { err = e; }
+            throw err;
+          }
+          function planSheet(p) {
+            if (p) plan = p; if (!plan.from && me) plan.from = {name: 'Миний байршил', ll: me.ll};
+            const pick1 = (t, f) => () => pickPlace(t, x => { f(x); planSheet(); });
+            const stops = [row('Ⓐ', plan.from ? plan.from.name : 'Хаанаас?', plan.from ? 'Эхлэх газар' : 'Сонгох', pick1('Хаанаас', x => plan.from = x)),
+              ...plan.via.map((v, i) => el('div', {className: 'via'}, row('•', v.name, 'Дундын цэг', pick1('Дундын цэг', x => plan.via[i] = x)), el('button', {type: 'button', ariaLabel: v.name + ' хасах', onclick: () => { plan.via.splice(i, 1); planSheet(); }}, '✕'))),
+              row('Ⓑ', plan.to ? plan.to.name : 'Хаа хүрэх?', plan.to ? 'Очих газар' : 'Сонгох', pick1('Хаа хүрэх', x => plan.to = x))];
+            const go = el('button', {className: 'pri', type: 'button', disabled: !plan.from || !plan.to, onclick: async () => { go.disabled = true; go.textContent = 'Зам хайж байна…'; await makeRoute(); }}, 'Маршрут гаргах');
+            sheet('Маршрут төлөвлөх', ...stops, el('div', {className: 'row gap'}, el('button', {type: 'button', disabled: plan.via.length >= 8, onclick: pick1('Дундын цэг', x => plan.via.push(x))}, '＋ Дундын цэг'), el('button', {type: 'button', disabled: !plan.from && !plan.to, onclick: () => { [plan.from, plan.to] = [plan.to, plan.from]; plan.via.reverse(); planSheet(); }}, '⇅ Солих')), go,
+              el('p', {className: 'mut'}, 'Замаар гаргахад интернэт хэрэгтэй. Хадгалсан маршрут сүлжээгүй газар ажиллана.'));
+          }
+          async function makeRoute() {
+            const P = plan, st = [P.from, ...P.via, P.to], r = {id: uid(), t: Date.now(), name: P.from.name + ' → ' + P.to.name, stops: st, warn: ''};
+            let q; try { q = await fetchRoute(st.map(s => s.ll)); if (!q) r.warn = 'Эдгээр цэгийг холбосон зам OpenStreetMap дээр алга. Шулуун зайг харуулав.'; } catch (e) { r.warn = 'Замын үйлчилгээнд холбогдсонгүй. Шулуун зайг харуулав, интернэттэй үед дахин гаргаарай.'; }
+            if (q) {
+              // Замаас хол цэгийг шулуунаар холбоно
+              const a = q.snap[0], b = q.snap[q.snap.length - 1], far = Math.max(...q.snap.map(s => s.d)); r.pts = q.pts; r.len = q.len; r.dur = q.dur;
+              if (a.d > 100) { r.pts = [st[0].ll, ...r.pts]; r.len += a.d; } if (b.d > 100) { r.pts = [...r.pts, P.to.ll]; r.len += b.d; }
+              if (far > 500) r.warn = 'Сонгосон цэг хамгийн ойрын замаас ' + fmtD(far) + ' зайтай. Тэр хэсгийг шулуунаар харуулсан тул газар дээр нь шалгаарай.';
+            } else { r.pts = st.map(s => s.ll); r.len = lenOf(r.pts); r.dur = null; }
+            r.pts = r.pts.map(p => [+p[0].toFixed(5), +p[1].toFixed(5)]);
+            viewRoute(r, true);
+          }
+          function viewRoute(r, isNew) {
+            if (isNew) showRoute(r, true);
+            const end = r.stops[r.stops.length - 1];
+            sheet(r.name, el('p', {className: 'big'}, fmtD(r.len) + (r.dur ? ' · ' + fmtT(r.dur * 1000) : ' (шулуунаар)')), r.stops.length > 2 ? el('p', {}, 'Дундын цэг: ' + r.stops.slice(1, -1).map(s => s.name).join(', ')) : null, r.warn ? el('p', {className: 'warn'}, r.warn) : null,
+              r.dur ? el('p', {className: 'mut'}, 'Хугацаа нь сайн замын тооцоо. Шороон зам, цас, амралтад илүү цаг нэмээрэй.') : null,
+              el('div', {className: 'row'}, isNew ? el('button', {type: 'button', className: 'pri', onclick: async () => { try { await put('routes', r); } catch (e) { toast('Хадгалж чадсангүй'); return; } showRoute(r); closeSheet(); toast('Маршрут хадгаллаа. Сүлжээгүй үед ч харагдана.'); }}, 'Хадгалах') : el('button', {type: 'button', className: 'pri', onclick: () => { showRoute(r, true); closeSheet(); }}, 'Зураг дээр'),
+                isNew ? el('button', {type: 'button', onclick: closeSheet}, 'Зургаар харах') : null,
+                el('button', {type: 'button', onclick: () => wxSheet(end)}, 'Очих газрын цаг агаар'), el('button', {type: 'button', onclick: () => planSheet({from: r.stops[0], to: end, via: r.stops.slice(1, -1)})}, 'Өөрчлөх'),
+                el('button', {type: 'button', onclick: () => save(gpx([], [r]), fileName(r.name) + '.gpx', 'application/gpx+xml')}, 'GPX илгээх'),
+                route && route.id === r.id ? el('button', {type: 'button', onclick: () => { showRoute(null); closeSheet(); }}, 'Зургаас арилгах') : null,
+                isNew ? null : el('button', {type: 'button', className: 'del', onclick: async () => { if (confirm('«' + r.name + '» маршрутыг устгах уу?')) { await del('routes', r.id); if (route && route.id === r.id) showRoute(null); closeSheet(); } }}, 'Устгах')), el('p', {className: 'mut'}, 'Зам: © OpenStreetMap contributors, OSRM'));
+          }
+          const routeGeo = () => ({type: 'FeatureCollection', features: route ? [{type: 'Feature', properties: {}, geometry: {type: 'LineString', coordinates: route.pts}}] : []});
+          function fit(pts) { const x = pts.map(p => p[0]), y = pts.map(p => p[1]), mn = a => a.reduce((m, v) => Math.min(m, v), Infinity), mx = a => a.reduce((m, v) => Math.max(m, v), -Infinity); map.fitBounds([[mn(x), mn(y)], [mx(x), mx(y)]], {padding: 60, maxZoom: 15}); }
+          function showRoute(r, zoom) {
+            route = r; cacheSet('route', r); const s = map.getSource('rte'); if (s) s.setData(routeGeo());
+            routeMarks.forEach(m => m.remove()); routeMarks = [];
+            if (r) r.stops.forEach((p, i) => routeMarks.push(new maplibregl.Marker({element: el('div', {className: 'stop', title: p.name}, i === 0 ? 'A' : i === r.stops.length - 1 ? 'B' : String(i))}).setLngLat(p.ll).addTo(map)));
+            if (r && zoom) { follow = false; bar(); fit(r.pts); } stats();
+          }
+          // Маршрутын аль хэсэгт яваа, хэр их үлдсэнийг олно
+          function routePos(ll, r) {
+            const kx = Math.cos(ll[1] * Math.PI / 180) * 111320, ky = 110540; let best = Infinity, left = 0, rest = 0;
+            for (let i = r.pts.length - 1; i > 0; i--) {
+              const a = r.pts[i - 1], b = r.pts[i], ax = (a[0] - ll[0]) * kx, ay = (a[1] - ll[1]) * ky, dx = (b[0] - a[0]) * kx, dy = (b[1] - a[1]) * ky, L = dx * dx + dy * dy, t = L ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / L)) : 0, d = Math.hypot(ax + t * dx, ay + t * dy), seg = Math.sqrt(L);
+              if (d < best) { best = d; left = rest + seg * (1 - t); } rest += seg;
+            }
+            return {off: best, left};
+          }
+
+          /* ---------- цаг агаар ---------- */
+          const cacheGet = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }, cacheSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+          const WX = [[0, '☀️', 'Цэлмэг'], [1, '🌤', 'Багавтар үүлтэй'], [2, '⛅', 'Үүлшинэ'], [3, '☁️', 'Үүлэрхэг'], [48, '🌫', 'Манантай'], [57, '🌦', 'Шиврээ бороо'], [65, '🌧', 'Бороо'], [67, '🌧', 'Хөлдүү бороо'], [77, '❄️', 'Цас'], [82, '🌦', 'Аадар бороо'], [86, '🌨', 'Цасан аадар'], [99, '⛈', 'Аянгатай бороо']];
+          const wx = c => { const w = WX.find(x => c <= x[0]) || WX[WX.length - 1]; return [w[1], w[2]]; };
+          const deg = t => (Math.round(t) > 0 ? '+' : '') + Math.round(t) + '°', ago = t => { const m = Math.round((Date.now() - t) / 6e4); return m < 2 ? 'саяхан' : m < 60 ? m + ' мин өмнө' : m < 2880 ? Math.round(m / 60) + ' цагийн өмнө' : Math.round(m / 1440) + ' өдрийн өмнө'; };
+          const windDir = d => ['хойноос', 'зүүн хойноос', 'зүүнээс', 'зүүн өмнөөс', 'өмнөөс', 'баруун өмнөөс', 'баруунаас', 'баруун хойноос'][Math.round(d / 45) % 8];
+          const wxAll = () => cacheGet('wx') || [], lastWx = () => wxAll()[0];
+          async function fetchWx(ll) {
+            const r = await fetch('https://api.open-meteo.com/v1/forecast?latitude=' + ll[1].toFixed(3) + '&longitude=' + ll[0].toFixed(3) + '&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max,wind_gusts_10m_max,sunrise,sunset&wind_speed_unit=ms&timezone=auto&forecast_days=7', {signal: AbortSignal.timeout(15000)});
+            const j = await r.json(); if (!r.ok || !j.current || !j.daily) throw new Error(j.reason || 'HTTP ' + r.status); return j;
+          }
+          let wxSeq = 0;
+          async function wxSheet(p) {
+            const seq = ++wxSeq, old = wxAll(); p = p || (me ? {name: 'Миний байршил', ll: me.ll} : old[0] || {name: TOWNS[0][0], ll: [TOWNS[0][1], TOWNS[0][2]]});
+            const had = old.find(x => dist(x.ll, p.ll) < 5000), alive = () => seq === wxSeq && !$('sheet').hidden && $('sTitle').textContent === 'Цаг агаар';
+            drawWx(p, had, had ? 'Шинэчилж байна…' : 'Татаж байна…');
+            try {
+              const x = {name: p.name, ll: p.ll, t: Date.now(), data: await fetchWx(p.ll)}; cacheSet('wx', [x, ...wxAll().filter(o => dist(o.ll, p.ll) >= 5000)].slice(0, 6)); if (alive()) drawWx(p, x, '');
+            } catch (e) { if (alive()) drawWx(p, had, had ? 'Шинэчилж чадсангүй. Хадгалсан мэдээг харуулж байна.' : 'Мэдээ татаж чадсангүй. Интернэтээ шалгаад дахин оролдоно уу.'); }
+          }
+          function drawWx(p, x, msg) {
+            const pick1 = el('div', {className: 'row'}, el('button', {type: 'button', onclick: () => pickPlace('Аль газрын цаг агаар?', wxSheet)}, 'Өөр газар'), el('button', {type: 'button', onclick: () => wxSheet(p)}, 'Шинэчлэх'));
+            if (!x) return sheet('Цаг агаар', el('p', {className: 'big'}, p.name), el('p', {className: 'mut'}, msg), pick1);
+            const c = x.data.current, d = x.data.daily, today = (n => n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0') + '-' + String(n.getDate()).padStart(2, '0'))(new Date()), days = d.time.map((t, i) => i).filter(i => d.time[i] >= today);
+            const name = t => { const q = new Date(t + 'T12:00'); return t === today ? 'Өнөөдөр' : ['Ням', 'Даваа', 'Мягмар', 'Лхагва', 'Пүрэв', 'Баасан', 'Бямба'][q.getDay()] + ' ' + (q.getMonth() + 1) + '/' + q.getDate(); };
+            const w = [], on = f => days.filter(f).map(i => name(d.time[i])).join(', ');
+            const g = on(i => d.wind_gusts_10m_max[i] >= 18), f = on(i => d.temperature_2m_min[i] <= -30), s = on(i => d.precipitation_sum[i] >= 10);
+            if (g) w.push('Хүчтэй салхи (18 м/с-ээс их): ' + g); if (f) w.push('Эрс хүйтэн (−30°-аас доош): ' + f); if (s) w.push('Их хур тунадас (10 мм-ээс их): ' + s);
+            const i0 = days[0];
+            sheet('Цаг агаар', el('p', {className: 'mut'}, p.name + ' · ' + ago(x.t) + (msg ? ' · ' + msg : '')),
+              el('div', {className: 'now'}, el('span', {}, wx(c.weather_code)[0]), el('b', {}, deg(c.temperature_2m)), el('div', {}, wx(c.weather_code)[1], el('small', {}, 'Мэдрэгдэх нь ' + deg(c.apparent_temperature)), el('small', {}, 'Салхи ' + windDir(c.wind_direction_10m) + ' ' + Math.round(c.wind_speed_10m) + ' м/с, ширүүсэхдээ ' + Math.round(c.wind_gusts_10m)))),
+              i0 == null ? null : el('p', {}, 'Нар мандах ' + d.sunrise[i0].slice(11, 16) + ' · жаргах ' + d.sunset[i0].slice(11, 16)), ...w.map(t => el('p', {className: 'warn'}, t)),
+              el('h3', {}, 'Ойрын өдрүүд'), ...(days.length ? days.map(i => el('div', {className: 'day'}, el('span', {}, name(d.time[i])), el('em', {title: wx(d.weather_code[i])[1]}, wx(d.weather_code[i])[0]), el('b', {}, deg(d.temperature_2m_min[i]) + ' / ' + deg(d.temperature_2m_max[i])), el('small', {}, Math.round(d.wind_speed_10m_max[i]) + ' м/с' + (d.precipitation_sum[i] >= .1 ? ' · ' + d.precipitation_sum[i].toFixed(1) + ' мм' : '')))) : [el('p', {className: 'mut'}, 'Хадгалсан мэдээний хугацаа дууссан. Интернэттэй үед шинэчилнэ үү.')]),
+              pick1, el('p', {className: 'mut'}, el('a', {href: 'https://open-meteo.com/', target: '_blank', rel: 'noopener'}, 'Weather data by Open-Meteo.com'), '. Загварын тооцоо тул аюултай үзэгдлийн үед Цаг уурын албаны сэрэмжлүүлгийг дагаарай.'));
+          }
+
+          /* ---------- GPX ба нөөцлөлт ---------- */
+          const xe = s => String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').replace(/[<>&"]/g, c => ({'<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;'}[c]));
+          const fileName = s => s.replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, 60) || 'zurag';
+          function gpx(ps, ts) {
+            return '<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Minii zurag" xmlns="http://www.topografix.com/GPX/1/1">\n' +
+              ps.map(p => '<wpt lat="' + p.ll[1] + '" lon="' + p.ll[0] + '"><time>' + new Date(p.t).toISOString() + '</time><name>' + xe(p.name) + '</name><desc>' + xe(p.note || '') + '</desc><type>' + p.kind + '</type></wpt>\n').join('') +
+              ts.map(t => '<trk><name>' + xe(t.name) + '</name><trkseg>' + t.pts.map(q => '<trkpt lat="' + q[1] + '" lon="' + q[0] + '">' + (q[2] == null ? '' : '<ele>' + q[2] + '</ele>') + (q[3] ? '<time>' + new Date(q[3]).toISOString() + '</time>' : '') + '</trkpt>').join('') + '</trkseg></trk>\n').join('') + '</gpx>';
+          }
+          async function save(text, name, type) {
+            const f = new File([text], name, {type});
+            if (navigator.canShare && navigator.canShare({files: [f]})) { try { await navigator.share({files: [f]}); return; } catch (e) { if (e.name === 'AbortError') return; } }
+            const u = URL.createObjectURL(f); const a = el('a', {href: u, download: name}); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000);
+          }
+          async function backup() { save(JSON.stringify({app: 'minii-zurag', v: 1, points: await all('points'), tracks: await all('tracks'), routes: await all('routes')}), 'minii-zurag-' + new Date().toISOString().slice(0, 10) + '.json', 'application/json'); }
+          function pick(accept, fn) { const i = el('input', {type: 'file', accept}); i.onchange = () => i.files[0] && fn(i.files[0]); i.click(); }
+          const okLL = l => Array.isArray(l) && Number.isFinite(l[0]) && Number.isFinite(l[1]) && Math.abs(l[0]) <= 180 && Math.abs(l[1]) <= 90;
+          async function importFile(f) {
+            let P = [], T = [], Q = [];
+            try {
+              const s = await f.text();
+              if (s.trimStart()[0] === '{') {
+                const j = JSON.parse(s); if (j.app !== 'minii-zurag') throw 0;
+                P = j.points.filter(p => okLL(p.ll)).map(p => ({id: String(p.id), t: +p.t || Date.now(), ll: p.ll, kind: KINDS[p.kind] ? p.kind : 'other', name: String(p.name), note: String(p.note || ''), photo: /^data:image\//.test(p.photo) ? p.photo : null}));
+                T = j.tracks.filter(t => t.pts.length > 1 && t.pts.every(okLL)).map(t => ({id: String(t.id), name: String(t.name), start: +t.start, end: +t.end || null, len: +t.len || 0, pts: t.pts}));
+                Q = (j.routes || []).filter(r => r.pts.length > 1 && r.pts.every(okLL) && r.stops.length > 1 && r.stops.every(s => okLL(s.ll))).map(r => ({id: String(r.id), t: +r.t || Date.now(), name: String(r.name), stops: r.stops.map(s => ({name: String(s.name), ll: s.ll})), warn: String(r.warn || ''), len: +r.len || 0, dur: +r.dur || null, pts: r.pts}));
+              } else {
+                const d = new DOMParser().parseFromString(s, 'text/xml'); if (d.querySelector('parsererror')) throw 0;
+                const tx1 = (n, q) => { const e = [...n.children].find(c => c.localName === q); return e ? e.textContent.trim() : ''; }, ll = n => [parseFloat(n.getAttribute('lon')), parseFloat(n.getAttribute('lat'))], q = (n, t) => [...n.getElementsByTagNameNS('*', t)];
+                P = q(d, 'wpt').map(n => ({id: uid(), t: Date.parse(tx1(n, 'time')) || Date.now(), ll: ll(n), kind: KINDS[tx1(n, 'type')] ? tx1(n, 'type') : 'other', name: tx1(n, 'name') || 'Цэг', note: tx1(n, 'desc'), photo: null})).filter(p => okLL(p.ll));
+                T = q(d, 'trk').map(n => { const pts = q(n, 'trkpt').map(k => { const e = parseFloat(tx1(k, 'ele')); return [...ll(k), Number.isFinite(e) ? e : null, Date.parse(tx1(k, 'time')) || 0]; }).filter(okLL); const a = pts.length && pts[0][3], b = pts.length && pts[pts.length - 1][3]; return {id: uid(), name: tx1(n, 'name') || 'Трек', start: a || Date.now(), end: b || null, len: lenOf(pts), pts}; }).filter(t => t.pts.length > 1);
+              }
+              if (!P.length && !T.length && !Q.length) throw 0;
+              for (const p of P) await put('points', p); for (const t of T) await put('tracks', t); for (const r of Q) await put('routes', r);
+            } catch (e) { toast('Энэ файлыг уншиж чадсангүй. GPX эсвэл нөөц файл сонгоно уу.'); return; }
+            await drawPoints(); closeSheet(); toast('Орууллаа: ' + P.length + ' цэг, ' + T.length + ' трек' + (Q.length ? ', ' + Q.length + ' маршрут' : ''));
+          }
+
+          /* ---------- эхлэл ---------- */
+          async function init() {
+            if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+            localMap = await findLocal();
+            maplibregl.addProtocol('pmtiles', protocol.tile);
+            const getInfo = async () => { try { const r = await fetch('map-info.json', {cache: 'no-store', signal: AbortSignal.timeout(8000)}); if (r.ok) info = await r.json(); } catch (e) {} };
+            if (localMap) getInfo().then(chip); else await getInfo();
+            let v; try { v = JSON.parse(localStorage.getItem('view')); } catch (e) {}
+            map = new maplibregl.Map({container: 'map', style: makeStyle(currentSource()), center: v ? v.c : [103.8, 46.9], zoom: v ? v.z : 4.3, minZoom: 3, maxZoom: 18, maxBounds: [[80, 38], [127, 55]], attributionControl: {compact: true}, dragRotate: false, pitchWithRotate: false, localIdeographFontFamily: 'sans-serif'});
+            map.touchZoomRotate.disableRotation();
+            map.addControl(new maplibregl.ScaleControl({maxWidth: 110, unit: 'metric'}), 'bottom-left');
+            map.addControl(new maplibregl.NavigationControl({showCompass: false}), 'top-right');
+            map.on('load', overlays); map.on('error', e => console.warn(e && e.error));
+            map.on('dragstart', () => { if (follow) { follow = false; bar(); } });
+            map.on('moveend', () => { const c = map.getCenter(); try { localStorage.setItem('view', JSON.stringify({c: [c.lng, c.lat], z: map.getZoom()})); } catch (e) {} });
+            $('chip').onclick = mapSheet; $('sClose').onclick = closeSheet; $('bList').onclick = listSheet; $('bTrk').onclick = toggleTrack;
+            $('bLoc').onclick = () => { follow = true; bar(); startGps(); if (me) map.easeTo({center: me.ll, zoom: Math.max(map.getZoom(), 13)}); else toast('GPS дохио хайж байна…'); };
+            $('bAdd').onclick = () => { closeSheet(); placeMode(true); startGps(); }; $('pCancel').onclick = () => placeMode(false);
+            const placed = ll => { const cb = placeCb; placeMode(false); if (cb) cb(ll); else editPoint({ll, kind: 'fish'}); };
+            $('pOk').onclick = () => { const c = map.getCenter(); placed([c.lng, c.lat]); };
+            $('pGps').onclick = () => placed(me.ll);
+            document.addEventListener('visibilitychange', () => { if (document.hidden) saveTrack(); else if (track || dl) keepAwake(); });
+            setInterval(() => { if (track) stats(); if (!$('place').hidden) $('pGps').disabled = !me; }, 1000);
+            chip(); bar(); await drawPoints(); { const r = cacheGet('route'); if (r && r.pts && r.stops) showRoute(r); } if (!localMap && info) mapSheet();
+          }
+          init().catch(e => { console.error(e); $('chip').textContent = 'Алдаа: ' + e.message; });
+          EOF_FILE
+      - name: Icon
+        run: |
+          base64 -d > site/icon.png <<'EOF_ICON'
+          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
+          EOF_ICON
+      - name: Libraries and fonts
+        run: |
+          mkdir -p site/lib site/fonts site/sprites tmp && cd tmp
+          get() { npm pack "$1" --silent > name.txt; mkdir -p "$2"; tar xzf "$(tail -1 name.txt)" -C "$2"; }
+          get maplibre-gl@5 ml; get pmtiles@4 pm; get @protomaps/basemaps@5 bm
+          cp ml/package/dist/maplibre-gl.js ml/package/dist/maplibre-gl.css pm/package/dist/pmtiles.js bm/package/dist/basemaps.js ../site/lib/
+          git clone --quiet --depth 1 https://github.com/protomaps/basemaps-assets assets
+          for f in Regular Medium Italic; do cp -r "assets/fonts/Noto Sans $f" ../site/fonts/; done
+          cp assets/sprites/v4/light* ../site/sprites/
+      - name: Mongolia border
+        run: |
+          python3 - <<'EOF_PY'
+          import json, urllib.request
+          box = [[87.6,41.5],[120.1,41.5],[120.1,52.3],[87.6,52.3],[87.6,41.5]]
+          rings = []
+          try:
+              req = urllib.request.Request('https://download.geofabrik.de/asia/mongolia.poly', headers={'User-Agent': 'mongol-map'})
+              cur = None
+              for line in urllib.request.urlopen(req, timeout=60).read().decode().splitlines()[1:]:
+                  p = line.split()
+                  if len(p) == 2 and cur is not None:
+                      cur.append([float(p[0]), float(p[1])])
+                  elif p == ['END']:
+                      if cur:
+                          if cur[0] != cur[-1]: cur.append(cur[0])
+                          rings.append(cur)
+                      cur = None
+                  elif len(p) == 1 and not p[0].startswith('!'):
+                      cur = []
+          except Exception as e:
+              print('Хил татагдсангүй, тэгш өнцөгт муж ашиглана:', e)
+          rings = rings or [box]
+          json.dump({'type': 'MultiPolygon', 'coordinates': [[r] for r in rings]}, open('region.geojson', 'w'))
+          print('rings', len(rings), 'points', sum(map(len, rings)))
+          EOF_PY
+      - name: Extract Mongolia
+        run: |
+          gh release download -R protomaps/go-pmtiles -p '*Linux_x86_64.tar.gz' -O pm.tgz && tar xzf pm.tgz pmtiles
+          for i in 0 1 2 3 4 5 6; do
+            D=$(date -u -d "-$i day" +%Y%m%d); URL="https://build.protomaps.com/$D.pmtiles"
+            if curl -sfI "$URL" > /dev/null; then OK=1; break; fi
+          done
+          test "$OK" = 1 || { echo "::error::Protomaps-ийн өдрийн зураг олдсонгүй"; exit 1; }
+          ./pmtiles extract "$URL" mongolia.pmtiles --region=region.geojson --maxzoom="$MAXZOOM"
+          SIZE=$(stat -c %s mongolia.pmtiles); echo "Зургийн хэмжээ: $((SIZE / 1048576)) МБ"
+          test "$SIZE" -gt 5000000 || { echo "::error::Зураг хэт жижиг, хоосон байж магадгүй"; exit 1; }
+          test "$SIZE" -lt 900000000 || { echo "::error::Зураг 900 МБ-аас том. MAXZOOM-ийг 13 болгоно уу"; exit 1; }
+          B="${D}z${MAXZOOM}"; PART=20971520; mkdir -p site/map
+          split -b $PART -d -a 3 --additional-suffix=.bin mongolia.pmtiles "site/map/$B-"
+          echo "{\"build\":\"$B\",\"size\":$SIZE,\"part\":$PART}" > site/map-info.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Check
+        run: |
+          sed -i "s/__BUILD__/$GITHUB_RUN_ID/" site/sw.js
+          node - <<'EOF_JS'
+          const fs = require('fs'), src = fs.readFileSync('site/sw.js', 'utf8').split('self.addEventListener')[0];
+          const miss = new Function(src + '; return FILES')().filter(f => f !== './' && !fs.existsSync('site/' + decodeURIComponent(f)));
+          if (miss.length) { console.log('::error::Дутуу файл: ' + miss.join(', ')); process.exit(1); }
+          console.log('Бүх файл бүрэн');
+          EOF_JS
+          for f in site/app.js site/dl-worker.js site/sw.js; do node --check $f; done
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4
